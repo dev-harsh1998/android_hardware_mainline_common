@@ -25,6 +25,9 @@ inline constexpr const char* kUsbInputMixPort = "usb input";
 
 inline constexpr uint32_t kHraOutputCutoff = 88200;
 
+// Extend the example Bluetooth module without replacing its existing routes.
+void AddSoftwareHfpPorts(Module::Configuration& config);
+
 // Builds the Module::Configuration (device ports, mix ports, routes and
 // initial port configs) from the discovered endpoints and assigns the device
 // port ids back into the inventory.

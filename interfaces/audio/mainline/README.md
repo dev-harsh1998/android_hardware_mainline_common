@@ -75,6 +75,12 @@ $(call soong_config_set_bool,mainline_audio,ffmpeg_passthrough,true)
 
 ### Things the device still has to provide
 
+* **Bluetooth headset calls.** To route SCO through the bundled Bluetooth
+  module over HCI, enable `bluetooth.hfp.software_datapath.enabled=true` and
+  `bluetooth.sco.managed_by_audio=true` on a platform with audio-managed SCO
+  enabled. This adds dynamic `hfp output` and `hfp input` ports for calls
+  alongside the existing media routes. The Bluetooth provider must support
+  software HFP in both directions and codec changes after session start.
 * **SELinux.** The HAL runs in the stock `hal_audio_default` domain. It needs
   read/write access to `/dev/snd/*` (`audio_device`, granted by the platform
   policy), read access to `/vendor/etc/alsa` (`vendor_configs_file`) and to

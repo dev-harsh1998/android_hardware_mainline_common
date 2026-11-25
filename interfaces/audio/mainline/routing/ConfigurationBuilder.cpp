@@ -28,6 +28,7 @@ using ::aidl::android::media::audio::common::AudioChannelLayout;
 using ::aidl::android::media::audio::common::AudioDeviceDescription;
 using ::aidl::android::media::audio::common::AudioDeviceType;
 using ::aidl::android::media::audio::common::AudioFormatDescription;
+using ::aidl::android::media::audio::common::AudioFormatType;
 using ::aidl::android::media::audio::common::AudioIoFlags;
 using ::aidl::android::media::audio::common::AudioOutputFlags;
 using ::aidl::android::media::audio::common::AudioPort;
@@ -37,6 +38,7 @@ using ::aidl::android::media::audio::common::AudioPortExt;
 using ::aidl::android::media::audio::common::AudioPortMixExt;
 using ::aidl::android::media::audio::common::AudioProfile;
 using ::aidl::android::media::audio::common::Int;
+using ::aidl::android::media::audio::common::PcmType;
 using Configuration = Module::Configuration;
 
 namespace {
@@ -59,11 +61,11 @@ AudioPort MakeDevicePort(int32_t id, const Endpoint& endpoint) {
     return port;
 }
 
-AudioPort MakeUsbTemplatePort(int32_t id, const std::string& name, AudioDeviceType type,
-                              bool is_input) {
+AudioPort MakeTemplatePort(int32_t id, const std::string& name, AudioDeviceType type,
+                           const std::string& connection, bool is_input) {
     AudioPortDeviceExt ext;
     ext.device.type.type = type;
-    ext.device.type.connection = AudioDeviceDescription::CONNECTION_USB;
+    ext.device.type.connection = connection;
     AudioPort port;
     port.id = id;
     port.name = name;
@@ -242,6 +244,45 @@ std::vector<AudioProfile> UsbSimulationProfiles() {
 
 }  // namespace
 
+void AddSoftwareHfpPorts(Configuration& config) {
+    // A platform that already supplies SCO routes owns the entire profile.
+    const auto& sco = AudioDeviceDescription::CONNECTION_BT_SCO;
+    if (std::ranges::any_of(config.ports, [&](const AudioPort& port) {
+            return port.ext.getTag() == AudioPortExt::Tag::device &&
+                   port.ext.get<AudioPortExt::Tag::device>().device.type.connection == sco;
+        })) {
+        return;
+    }
+
+    // Simulate the framework side of DevicePortProxy: it resamples the
+    // 8/16/32 kHz mono link to 32 kHz and accepts stereo for playback.
+    // On real connections ModuleBluetooth supplies the negotiated profile.
+    auto add_device = [&](const char* name, AudioDeviceType type, bool is_input) {
+        const int32_t id = config.nextPortId++;
+        config.ports.push_back(MakeTemplatePort(id, name, type, sco, is_input));
+        AudioProfile profile;
+        profile.format.type = AudioFormatType::PCM;
+        profile.format.pcm = PcmType::INT_16_BIT;
+        profile.sampleRates = {32000};
+        profile.channelMasks = {AudioChannelLayout::make<AudioChannelLayout::layoutMask>(
+                is_input ? AudioChannelLayout::LAYOUT_MONO : AudioChannelLayout::LAYOUT_STEREO)};
+        config.connectedProfiles[id] = {profile};
+        return id;
+    };
+    const int32_t out = config.nextPortId++;
+    const int32_t in = config.nextPortId++;
+    config.ports.push_back(MakeMixPort(out, "hfp output", false, 0, 1, 1, {}));
+    config.ports.push_back(MakeMixPort(in, "hfp input", true, 0, 1, 1, {}));
+    const int32_t device = add_device("BT SCO Out", AudioDeviceType::OUT_DEVICE, false);
+    const int32_t headset = add_device("BT SCO Headset", AudioDeviceType::OUT_HEADSET, false);
+    const int32_t car = add_device("BT SCO Car Kit", AudioDeviceType::OUT_CARKIT, false);
+    const int32_t mic = add_device("BT SCO Headset Mic", AudioDeviceType::IN_HEADSET, true);
+    config.routes.push_back(MakeRoute({out}, device));
+    config.routes.push_back(MakeRoute({out}, headset));
+    config.routes.push_back(MakeRoute({out}, car));
+    config.routes.push_back(MakeRoute({mic}, in));
+}
+
 // AudioFlinger's normal mixer period (kNormalPlaybackPeriodMs in
 // Threads.cpp, "persist.audio.normal_playback_period_ms", 20 ms by default),
 // rounded up to 16 frames like there.
@@ -324,7 +365,8 @@ std::unique_ptr<Configuration> BuildConfiguration(DeviceInventory& inventory,
     std::vector<int32_t> usb_input_ports;
     const std::vector<AudioProfile> usb_profiles = UsbSimulationProfiles();
     for (const auto& tmpl : kUsbTemplates) {
-        AudioPort port = MakeUsbTemplatePort(c->nextPortId++, tmpl.name, tmpl.type, tmpl.is_input);
+        AudioPort port = MakeTemplatePort(c->nextPortId++, tmpl.name, tmpl.type,
+                                          AudioDeviceDescription::CONNECTION_USB, tmpl.is_input);
         c->connectedProfiles[port.id] = usb_profiles;
         (tmpl.is_input ? usb_input_ports : usb_output_ports).push_back(port.id);
         LOG(INFO) << __func__ << ": USB template port " << port.id << " \"" << tmpl.name << "\"";

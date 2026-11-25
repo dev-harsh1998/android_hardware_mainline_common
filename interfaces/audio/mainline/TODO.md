@@ -126,6 +126,9 @@ Waiting for data:
 
 Verification:
 
+* Software HFP: check microphone and earpiece audio on a headset, codec
+  changes, disconnect during a call and return to A2DP playback.
+
 2. The "not verified" / "not run" rows above. Test setup on the x86_64
    build: `adb install --force-non-staged` replaces the HAL APEX (plain
    `--non-staged` refuses it because the APEX contains the settings app);
