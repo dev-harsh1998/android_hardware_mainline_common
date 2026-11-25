@@ -148,10 +148,12 @@ We link `libaudioserviceexampleimpl` statically and derive from:
   `hardware/interfaces/audio/aidl/android/hardware/audio/core/StreamDescriptor.aidl`
   before touching `StreamMainline.cpp`; note that a `burst` may arrive in
   STANDBY without a prior `start()`.
-* `Module::createInstance(R_SUBMIX / BLUETOOTH)` for the software modules. Pass
-  a null configuration: `Module` only falls back to the built-in one of its
-  type when `mConfig` is null, and the single argument overload passes an empty
-  configuration, which silently leaves the module with no ports at all.
+* `Module::createInstance(R_SUBMIX / BLUETOOTH)` for the software modules.
+  Pass `nullptr` to use the built-in configuration. The single argument
+  overload passes an empty configuration and leaves the module with no ports.
+  For audio-managed software HFP, start with `internal::getConfiguration()`
+  and add routes only if there are no SCO device ports. Keep the HFP mix
+  ports dynamic: `connectedProfiles` is for simulated connections only.
 * The APEX carries the core HAL only. Setting the `mainline_audio.internal_effects`
   Soong config variable adds the effect service binary and its plug-in
   libraries unmodified, together with their rc and VINTF fragment; their

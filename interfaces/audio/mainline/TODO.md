@@ -31,6 +31,7 @@ here yet.
 | AC97 front panel (`card.<selector>.ac97_front_panel`) without UCM: pin override, codec reconfiguration at start and restore, device policy | ECS G41T-CM3 (ALC662): front headset plays along with the rear jack |
 | `card.<selector>.ucm_hda`: HDA cards with alsa-ucm-conf's HDA profile (separate speaker / headphones ports, jack switching) | VIA VT1708S (B75 desktop): line out plays and mics are listed, with the alsa-ucm-conf HDA fixes. Conexant CX20590 (Lenovo G480): with the jack mic headset template, Android connects the plugged headset and plays on Headphones with the speaker off, and back on Speaker unplugged. Output volumes at unity on both (Realtek ALC887 B85, CX20590). Not verified: capture by ear, HDMI / passthrough with UCM, the AC97 front panel with UCM on the G41 |
 | AC97 front panel with UCM: front headphones as a bus output | Realtek ALC887 (B85): "PCH: Headphones", picked in Default audio devices, plays |
+| Software HFP over HCI | nabu, Android 17, real headset: all 50 input/output route samples matched across headset → built-in speaker and mic → headset. Both SCO paths started at 16 kHz after an 8 kHz initial configuration. AudioFlinger ran at 32 kHz. The microphone delivered signal, silent playback had zero underruns and A2DP resumed. |
 | Cellular voice call routing (`ITelephony`, `VoiceSession`, hostless voice PCM, `IN_TELEPHONY_RX`/`OUT_TELEPHONY_TX`) | Samsung Galaxy A3 (2015) (`samsung-a2015`, QDSP6 `CS-Voice`): live cellular calls with AMR-WB audio, Earpiece ↔ Speaker switching, voice volume and mic mute. realme 5i (SM6125), call mode without a live call: voice volume on the profile's named elements, their old values back afterwards |
 | Input stream sharing between capture clients (`maxOpenStreamCount=1`) | Tested live on nabu; verified running |
 | Input flush and standby | Xiaomi Pad 5 (nabu): switching to USB closed the built-in PCM without preparing it again. The ten VTS input I/O cases passed (read, drain, standby, pause and flush in both setup orders). |
@@ -125,6 +126,11 @@ Waiting for data:
 1. Known issues 1, 2 and 4, once the tester's next results arrive.
 
 Verification:
+
+* Software HFP: host checks covered route creation and simulated profiles.
+  The headset probe used communication mode with silent output. Verify
+  speech in both directions and disconnection during a live call. A
+  32 kHz SCO codec still needs a compatible headset.
 
 2. The "not verified" / "not run" rows above. Test setup on the x86_64
    build: `adb install --force-non-staged` replaces the HAL APEX (plain

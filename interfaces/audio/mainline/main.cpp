@@ -11,9 +11,11 @@
 #include <vector>
 
 #include <Log.h>
+#include <android-base/properties.h>
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <core-impl/ChildInterface.h>
+#include <core-impl/Configuration.h>
 #include <core-impl/Module.h>
 
 #include "MainlineConfig.h"
@@ -21,6 +23,7 @@
 #include "Properties.h"
 #include "alsa/AlsaError.h"
 #include "control/ControlService.h"
+#include "routing/ConfigurationBuilder.h"
 
 using aidl::android::hardware::audio::core::ChildInterface;
 using aidl::android::hardware::audio::core::Module;
@@ -31,6 +34,7 @@ using aidl::android::hardware::audio::core::mainline::control::ControlService;
 using aidl::android::hardware::audio::core::mainline::control::MixerSettings;
 using aidl::android::hardware::audio::core::mainline::control::OutputSettingsStore;
 using aidl::android::hardware::audio::core::mainline::control::SettingsStore;
+using aidl::android::hardware::audio::core::mainline::routing::AddSoftwareHfpPorts;
 
 namespace {
 
@@ -60,11 +64,18 @@ bool RegisterModule(const std::shared_ptr<Module>& module, const std::string& in
 // bluetooth). These have no hardware dependency.
 void RegisterExampleModule(Module::Type type, const std::string& instance,
                            std::vector<ChildInterface<Module>>* keep_alive) {
-    // Passing no configuration at all, rather than an empty one: Module only
-    // falls back to the built-in configuration of its type when it is null.
-    // The single argument createInstance() hands out an empty one instead,
-    // which leaves the module without a single port.
-    std::shared_ptr<Module> module = Module::createInstance(type, nullptr);
+    // Leave the configuration null to select the built-in ports. The single
+    // argument overload would pass an empty configuration and lose them all.
+    std::unique_ptr<Module::Configuration> config;
+#ifdef MAINLINE_AUDIO_WITH_BLUETOOTH
+    if (type == Module::Type::BLUETOOTH &&
+        ::android::base::GetBoolProperty("bluetooth.hfp.software_datapath.enabled", false) &&
+        ::android::base::GetBoolProperty("bluetooth.sco.managed_by_audio", false)) {
+        config = aidl::android::hardware::audio::core::internal::getConfiguration(type);
+        if (config != nullptr) AddSoftwareHfpPorts(*config);
+    }
+#endif
+    std::shared_ptr<Module> module = Module::createInstance(type, std::move(config));
     if (module == nullptr) {
         LOG(ERROR) << "failed to create the " << instance << " module";
         return;
