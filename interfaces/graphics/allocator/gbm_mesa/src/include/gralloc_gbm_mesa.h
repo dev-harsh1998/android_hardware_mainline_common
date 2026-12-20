@@ -78,6 +78,19 @@ bool gralloc_gm_get_blob_backing_size(uint32_t android_format, uint32_t width, u
  */
 bool gralloc_gm_get_yuv420_backing_size(uint32_t android_format, uint32_t width, uint32_t height,
                                         uint32_t *backing_width, uint32_t *backing_height);
+/*
+ * A YCBCR_P010 buffer is laid out as semi-planar P010 in a single linear R8
+ * backing buffer (matching V4L2/Iris P010 output), with 16-bit samples stored
+ * little-endian in the R8 rows:
+ *
+ *   Y     offset 0,          stride S, height rows
+ *   CbCr  offset S * height, stride S, (height + 1) / 2 rows
+ *
+ * S is the stride of the backing buffer in bytes and is 2 * width rounded up
+ * to 256 bytes. Returns false for any other format.
+ */
+bool gralloc_gm_get_p010_backing_size(uint32_t android_format, uint32_t width, uint32_t height,
+                                      uint32_t *backing_width, uint32_t *backing_height);
 inline static int gralloc_get_max_texture_2d_size() {
     // Only VirGL has the max size (witdh and height) limit of texture. 
     return UINT32_MAX;
