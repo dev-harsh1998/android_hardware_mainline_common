@@ -524,7 +524,7 @@ int32_t GbmMesaMapperV5::getMetadata(buffer_handle_t _Nonnull buffer,
     if (isStandardMetadata(metadataType)) {
         return getStandardMetadata(buffer, metadataType.value, outData, outDataSize);
     }
-    return AIMAPPER_ERROR_UNSUPPORTED;
+    return -AIMAPPER_ERROR_UNSUPPORTED;
 }
 
 int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t _Nonnull bufferHandle,
@@ -535,7 +535,7 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t _Nonnull bufferHand
 
     if (!validateHandle(bufferHandle)) {
         log_e("Failed to get gralloc handle");
-        return AIMAPPER_ERROR_BAD_BUFFER;
+        return -AIMAPPER_ERROR_BAD_BUFFER;
     }
 
     auto provider = [&]<StandardMetadataType T>(auto&& provide) -> int32_t {
@@ -551,7 +551,7 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t handle, F&& provide
                                                  StandardMetadata<metadataType>) {
     gralloc_handle_t *hnd = gralloc_handle(handle);
 
-    if (!hnd) return AIMAPPER_ERROR_BAD_BUFFER;
+    if (!hnd) return -AIMAPPER_ERROR_BAD_BUFFER;
 
     if constexpr (metadataType == StandardMetadataType::BUFFER_ID) {
         return provide(reinterpret_cast<uint64_t>(handle));
@@ -572,7 +572,7 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t handle, F&& provide
         auto forcc_format = static_cast<uint32_t>(gralloc_gm_android_format_to_gbm_format(hnd->format));
         if (forcc_format > 0)
             return provide(forcc_format);
-        return AIMAPPER_ERROR_UNSUPPORTED;
+        return -AIMAPPER_ERROR_UNSUPPORTED;
     }
     if constexpr (metadataType == StandardMetadataType::PIXEL_FORMAT_MODIFIER) {
         return provide(hnd->modifier);
@@ -800,24 +800,24 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t handle, F&& provide
     }
     if constexpr (metadataType == StandardMetadataType::DATASPACE) {
         auto metadata = getSharedMetadata(handle);
-        if (!metadata) return AIMAPPER_ERROR_BAD_BUFFER;
+        if (!metadata) return -AIMAPPER_ERROR_BAD_BUFFER;
         uint32_t raw = __atomic_load_n(&metadata->dataspace, __ATOMIC_ACQUIRE);
         return provide(static_cast<Dataspace>(raw));
     }
     if constexpr (metadataType == StandardMetadataType::BLEND_MODE) {
         auto metadata = getSharedMetadata(handle);
-        if (!metadata) return AIMAPPER_ERROR_BAD_BUFFER;
+        if (!metadata) return -AIMAPPER_ERROR_BAD_BUFFER;
         uint32_t raw = __atomic_load_n(&metadata->blend_mode, __ATOMIC_ACQUIRE);
         return provide(static_cast<BlendMode>(raw));
     }
     if constexpr (metadataType == StandardMetadataType::SMPTE2086) {
         auto metadata = getSharedMetadata(handle);
-        if (!metadata) return AIMAPPER_ERROR_BAD_BUFFER;
+        if (!metadata) return -AIMAPPER_ERROR_BAD_BUFFER;
         return provide(readSmpte2086(metadata.get()));
     }
     if constexpr (metadataType == StandardMetadataType::CTA861_3) {
         auto metadata = getSharedMetadata(handle);
-        if (!metadata) return AIMAPPER_ERROR_BAD_BUFFER;
+        if (!metadata) return -AIMAPPER_ERROR_BAD_BUFFER;
         return provide(readCta861_3(metadata.get()));
     }
     if constexpr (metadataType == StandardMetadataType::STRIDE) {
@@ -832,7 +832,7 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t handle, F&& provide
         return provide(static_cast<int32_t>(gralloc_gm_android_caculate_pixel_stride(hnd->format, hnd->stride)));
     }
 
-    return AIMAPPER_ERROR_UNSUPPORTED;
+    return -AIMAPPER_ERROR_UNSUPPORTED;
 }
 
 AIMapper_Error GbmMesaMapperV5::setMetadata(const native_handle_t* buffer,
