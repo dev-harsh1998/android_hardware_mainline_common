@@ -697,11 +697,6 @@ ndk::ScopedAStatus ModuleMainline::populateConnectedDevicePort(AudioPort* audio_
     endpoint = inventory_->SelectHdmiEndpoint(*endpoint);
     audio_port->profiles = endpoint->profiles;
     if (is_hdmi_template) {
-        // A new sink, or the same one plugged in again: give high bit rate
-        // another chance.
-        if (head_states_->ClearHbrFailures()) {
-            LOG(INFO) << __func__ << ": HDMI connected, forgetting high bit rate refusals";
-        }
         // The PCM device is narrowed by the sink's ELD when it is opened, so
         // ask it now: what was probed at start-up may be from another sink, or
         // none. A busy device keeps the earlier answer.
@@ -713,6 +708,11 @@ ndk::ScopedAStatus ModuleMainline::populateConnectedDevicePort(AudioPort* audio_
             audio_port->profiles = inventory_->ProfilesFromProbe(*endpoint, *fresh);
         }
         if (passthrough_port_id_ != 0) {
+            // A new sink, or the same one plugged in again: give high bit rate
+            // another chance.
+            if (head_states_->ClearHbrFailures()) {
+                LOG(INFO) << __func__ << ": HDMI connected, forgetting high bit rate refusals";
+            }
             AddPassthroughProfiles(*endpoint, fresh.has_value() ? *fresh : endpoint->caps,
                                    audio_port);
         }
