@@ -183,6 +183,7 @@
     <string name="setting_ucm_enabled">Use UCM profiles</string>
     <string name="setting_ucm_verb">UCM verb</string>
     <string name="setting_latency_ms">Latency (ms)</string>
+    <string name="setting_primary_exact_20ms">Use exactly 20 ms for 48 kHz primary playback</string>
     <string name="setting_fast_latency_ms">Low latency output (ms, 0 for off)</string>
     <string name="setting_multichannel">Multichannel output</string>
     <string name="setting_hdmi_passthrough">HDMI passthrough</string>

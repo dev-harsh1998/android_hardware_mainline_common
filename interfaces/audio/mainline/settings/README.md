@@ -72,7 +72,9 @@ choice in device-protected storage and applies it again on
   global and per card. Edits collect until **Apply**, which restarts the HAL
   with them on trial; a dialog then asks to keep them, and the HAL reverts on
   its own after 30 seconds or when it fails to start with them. **Reset to
-  device defaults** drops everything set here. Passthrough formats are
+  device defaults** drops everything set here. With latency set to 20 ms,
+  the 48 kHz primary playback switch lowers the minimum buffer from 1024
+  to 960 frames for the normal mixer. Passthrough formats are
   picked from the ones this HAL build can pack. *AC97 front panel* (per card) is
   for PCs whose front jacks have no plug detection (see the HAL's README).
 

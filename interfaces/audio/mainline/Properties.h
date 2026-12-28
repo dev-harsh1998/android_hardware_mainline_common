@@ -71,6 +71,9 @@ struct Properties {
     // size negotiated with the framework.
     int latency_ms = 20;
 
+    // Keep a 20 ms normal primary output at 48 kHz on two 10 ms periods.
+    bool primary_exact_20ms = false;
+
     // Nominal latency of the primary output when it is to be served by the
     // framework's FastMixer (AudioOutputFlags::FAST, fast tracks). 0 disables
     // it and keeps `latency_ms` for the primary output. The FAST flag is only

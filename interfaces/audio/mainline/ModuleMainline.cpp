@@ -27,12 +27,14 @@
 namespace aidl::android::hardware::audio::core::mainline {
 
 using ::aidl::android::hardware::audio::common::isBitPositionFlagSet;
+using ::aidl::android::hardware::audio::common::makeBitPositionFlagMask;
 using ::aidl::android::hardware::audio::common::SinkMetadata;
 using ::aidl::android::hardware::audio::common::SourceMetadata;
 using ::aidl::android::media::audio::common::AudioDevice;
 using ::aidl::android::media::audio::common::AudioDeviceDescription;
 using ::aidl::android::media::audio::common::AudioDeviceType;
 using ::aidl::android::media::audio::common::AudioFormatDescription;
+using ::aidl::android::media::audio::common::AudioFormatType;
 using ::aidl::android::media::audio::common::AudioIoFlags;
 using ::aidl::android::media::audio::common::AudioOffloadInfo;
 using ::aidl::android::media::audio::common::AudioOutputFlags;
@@ -674,6 +676,16 @@ ndk::ScopedAStatus ModuleMainline::calculateBufferSizeFrames(const AudioFormatDe
     if (const auto frames = passthrough::BufferSizeFrames(format, latency_ms, sample_rate);
         frames.has_value()) {
         *buffer_size_frames = *frames;
+        return ndk::ScopedAStatus::ok();
+    }
+    // At 48 kHz a 20 ms burst fits two 480-frame periods. The example HAL
+    // rounds up to 1024, leaving 64 frames across the next period boundary.
+    // Require PRIMARY alone so FAST and direct streams keep their sizing.
+    if (properties_.primary_exact_20ms && format.type == AudioFormatType::PCM &&
+        sample_rate == 48000 && latency_ms == 20 && flags.getTag() == AudioIoFlags::Tag::output &&
+        flags.get<AudioIoFlags::Tag::output>() ==
+                makeBitPositionFlagMask(AudioOutputFlags::PRIMARY)) {
+        *buffer_size_frames = routing::NormalMixerFrames(sample_rate);
         return ndk::ScopedAStatus::ok();
     }
     return Module::calculateBufferSizeFrames(format, flags, latency_ms, sample_rate,
