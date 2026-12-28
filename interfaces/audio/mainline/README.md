@@ -153,6 +153,7 @@ starts.
 | `mixer.capture_percent`   | int    | `80`    | Capture volume applied by `mixer.init`. |
 | `mixer.toggle`            | bool   | `false` | Turn every switch off and on again in `mixer.init`. For emulated sound cards (QEMU with a host audio backend such as CoreAudio) that apply the mixer to their host stream only when the guest writes it: the guest driver skips a write that does not change its cached value, so the card would never see the unmuted state. |
 | `latency_ms`              | int    | `20`    | Nominal stream latency; drives the buffer size negotiated with the framework (5..500). |
+| `primary_exact_20ms`      | bool   | `false` | At 48 kHz and `latency_ms=20`, request 960 frames for normal primary PCM playback on devices with 480-frame periods. Larger explicit stream buffers remain valid. |
 | `fast_latency_ms`         | int    | `0`     | 0: no FAST output (the primary output uses `latency_ms`). Above 0 (max 500): `primary output` becomes PRIMARY \| FAST with this latency, so that the framework runs a FastMixer and grants fast tracks. Only effective when the resulting buffer is below the framework's 20 ms normal mixer period at every rate of the port, i.e. up to 10 ms at 44.1 / 48 kHz; otherwise a warning is logged and nothing changes. See "Mix ports". |
 | `multichannel`            | bool   | `true`  | Expose a DIRECT "multichannel output" mix port when a device supports 6+ channels. |
 | `hdmi.passthrough`        | bool   | `true`  | Expose the `hdmi passthrough` mix port: compressed audio (AC-3, E-AC-3, DTS, ...) sent to the HDMI sink as IEC 61937 for it to decode. See "HDMI passthrough". |
@@ -255,6 +256,9 @@ Mix ports:
   44.1 kHz and more: at 48 kHz 11..20 ms all give 1024 frames, 10 ms gives
   480), so the flag is only set when the buffer is small enough at every
   rate of the port; otherwise the port stays exactly as without the property.
+  `primary_exact_20ms` changes only the minimum for the normal primary
+  output at 48 kHz and 20 ms. Its 960 frames equal the normal mixer period,
+  so this setting does not enable FAST.
   The PCM of a FAST stream uses one period per burst, and a warning is logged
   when the driver makes the period longer than a burst (the FastMixer then
   underruns).

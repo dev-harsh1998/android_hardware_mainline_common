@@ -320,6 +320,8 @@ We link `libaudioserviceexampleimpl` statically and derive from:
   rounding as `Module::calculateBufferSizeFramesForPcm`), and
   `ModuleMainline::getNominalLatencyMs()` returns `fast_latency_ms` exactly
   for the port that carries the flag. Keep the two in sync.
+  `primary_exact_20ms` applies only to a plain PRIMARY mix port at 48 kHz
+  and 20 ms. Keep both patch and stream minimums in `calculateBufferSizeFrames()`.
 * High resolution output is split off `primary output` (`HraFilter`,
   `kHraOutputCutoff`): the primary port keeps 8 / 16-bit below 88.2 kHz,
   `hra output` (DIRECT | DIRECT_PCM) gets 24 / 32-bit / float at 88.2 kHz and

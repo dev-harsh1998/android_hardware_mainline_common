@@ -126,6 +126,9 @@ Waiting for data:
 
 Verification:
 
+* Compare `primary_exact_20ms` on and off at 48 kHz: check the HAL frame
+  count, startup, short sounds, mixer throttling and PCM underruns.
+
 * Software HFP: check microphone and earpiece audio on a headset, codec
   changes, disconnect during a call and return to A2DP playback.
 

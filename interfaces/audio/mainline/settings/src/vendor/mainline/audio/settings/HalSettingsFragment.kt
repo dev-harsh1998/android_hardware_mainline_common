@@ -291,7 +291,7 @@ class HalSettingsFragment : SettingsFragment() {
                 Group(R.string.settings_group_ucm, listOf("ucm.enabled", "ucm.verb")),
                 Group(
                     R.string.settings_group_streams,
-                    listOf("latency_ms", "fast_latency_ms", "multichannel"),
+                    listOf("latency_ms", "primary_exact_20ms", "fast_latency_ms", "multichannel"),
                 ),
                 Group(
                     R.string.settings_group_hdmi,
@@ -321,6 +321,7 @@ class HalSettingsFragment : SettingsFragment() {
                 "ucm.enabled" to R.string.setting_ucm_enabled,
                 "ucm.verb" to R.string.setting_ucm_verb,
                 "latency_ms" to R.string.setting_latency_ms,
+                "primary_exact_20ms" to R.string.setting_primary_exact_20ms,
                 "fast_latency_ms" to R.string.setting_fast_latency_ms,
                 "multichannel" to R.string.setting_multichannel,
                 "hdmi.passthrough" to R.string.setting_hdmi_passthrough,
