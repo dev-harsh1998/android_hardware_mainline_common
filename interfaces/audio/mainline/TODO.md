@@ -33,6 +33,7 @@ here yet.
 | AC97 front panel with UCM: front headphones as a bus output | Realtek ALC887 (B85): "PCH: Headphones", picked in Default audio devices, plays |
 | Cellular voice call routing (`ITelephony`, `VoiceSession`, hostless voice PCM, `IN_TELEPHONY_RX`/`OUT_TELEPHONY_TX`) | Samsung Galaxy A3 (2015) (`samsung-a2015`, QDSP6 `CS-Voice`): live cellular calls with AMR-WB audio, Earpiece ↔ Speaker switching, voice volume and mic mute. realme 5i (SM6125), call mode without a live call: voice volume on the profile's named elements, their old values back afterwards |
 | Input stream sharing between capture clients (`maxOpenStreamCount=1`) | Tested live on nabu; verified running |
+| Built-in mic recovery | nabu, Android 17: the production HAL resumed after an exclusive PCM open returned `-EBUSY` and passed the VTS read case. A separate test build injected `-EIO` after 512 of 1024 frames, once on hotword and three times in a row during shared voice recognition. The same worker resumed in both cases. All ten input I/O cases passed. The 63 selected audio core VTS results matched the installed HAL: 54 passed, nine skipped. Host ASan/UBSan covered transient and persistent faults, USB exclusion, mute, identity and route changes. |
 | Input flush and standby | Xiaomi Pad 5 (nabu): switching to USB closed the built-in PCM without preparing it again. The ten VTS input I/O cases passed (read, drain, standby, pause and flush in both setup orders). |
 | USB input removal | nabu, AB13X: two physical unplugs returned 53 and 52 paced silent bursts after `-ENODEV`. Built-in capture resumed on a new route without a rejected burst. The two-second timeout with no route update remains untested. |
 | Capture route changes | nabu: the reader stopped the codec and closed the PCM before releasing the Mic route. Both ports closed cleanly on USB insertion. The ten input cases passed again with 112 zero-XRUN closes. The codec also reported 17 TX6 overflow flags at port closure during those tests. |
@@ -131,6 +132,12 @@ Verification:
 
 * Software HFP: check microphone and earpiece audio on a headset, codec
   changes, disconnect during a call and return to A2DP playback.
+
+* Monitor long-running hotword capture across client handovers. The
+  first ALSA failure in the original stall was lost from the logs.
+  Check for an `AudioIn` wake lock with stalled frame counts and
+  repeated `ERROR` replies. An active client can also hold the lock
+  while capture is healthy.
 
 2. The "not verified" / "not run" rows above. Test setup on the x86_64
    build: `adb install --force-non-staged` replaces the HAL APEX (plain

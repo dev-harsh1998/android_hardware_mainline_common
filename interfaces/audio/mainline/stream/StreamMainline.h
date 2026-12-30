@@ -133,6 +133,8 @@ class StreamMainline : public StreamCommonImpl {
     // plays into the null device.
     bool OnNullPath() const;
     bool InputDisconnected() const;
+    // Retires the failed capture PCM. False means the error is terminal.
+    bool RetryInput(const char* operation, int error);
     ::android::status_t TransferOutput(void* buffer, size_t frame_count, int32_t* latency_ms);
     ::android::status_t TransferInput(void* buffer, size_t frame_count, int32_t* latency_ms);
     ::android::status_t TransferDisconnectedInput(void* buffer, size_t frame_count,
@@ -202,6 +204,15 @@ class StreamMainline : public StreamCommonImpl {
     // After USB removal the ALSA card index can be reused. Only a new route
     // may authorize another open, even across standby.
     std::optional<::android::base::boot_clock::time_point> usb_input_deadline_;
+    // Tied to active_endpoints_. Opening or starting alone does not prove the
+    // microphone can deliver samples; keep the budget until a read succeeds.
+    struct InputRetry {
+        unsigned int attempts = 0;
+        std::chrono::steady_clock::time_point retry_at{};
+        bool draining = false;
+        bool logged = false;
+    } input_retry_;
+    std::chrono::steady_clock::time_point next_input_log_{};
     // OutputConfigs::version() the open processors follow.
     uint64_t output_configs_version_ = 0;
 };

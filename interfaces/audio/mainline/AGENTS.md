@@ -273,6 +273,12 @@ We link `libaudioserviceexampleimpl` statically and derive from:
 * A USB input read returning `-ENODEV` starts a two-second silence
   interval. Standby must not authorize reopening that ALSA card number;
   only a fresh route can do that.
+* `Endpoint::CanRetryCapture()` relies on the UCM mic classification
+  before role promotion. USB cards, headset and bus paths can also end
+  up as the attached default mic. Keep the capture retry count across
+  `ClosePcms()` and reopen until a nonempty read succeeds. Cancel it
+  on a route change or standby, including the final burst in DRAINING
+  which reaches STANDBY without a `standby()` call.
 * Mix port profiles are the *intersection* (formats, rates, channel count
   range) of the endpoints they are routed to (`IntersectCapabilities`),
   clamped to a channel window per mix port. The augmentation above is what normally keeps the
