@@ -195,6 +195,17 @@ PcmIdentity ProbeIdentity(snd_pcm_t* pcm) {
 
 // --- PcmIdentity -------------------------------------------------------------
 
+int PcmIdentity::CheckCard(const std::string& card_id) const {
+    const std::string name = "hw:" + std::to_string(card);
+    snd_ctl_t* raw = nullptr;
+    if (const int err = snd_ctl_open(&raw, name.c_str(), SND_CTL_NONBLOCK); err < 0) return err;
+    CtlHandle ctl(raw);
+    CardInfoPtr info = AllocCardInfo();
+    if (!info) return -ENOMEM;
+    if (const int err = snd_ctl_card_info(ctl.get(), info.get()); err < 0) return err;
+    return card_id == snd_ctl_card_info_get_id(info.get()) ? 0 : -ESTALE;
+}
+
 std::string PcmIdentity::ToString() const {
     if (!IsKnown()) return "unknown";
     std::ostringstream os;
@@ -204,7 +215,7 @@ std::string PcmIdentity::ToString() const {
 
 // --- PcmOpenError ------------------------------------------------------------
 
-bool PcmOpenError::IsTransient() const {
+bool IsTransientPcmError(int error) {
     switch (error) {
         case -EBUSY:
         case -EAGAIN:
@@ -309,7 +320,7 @@ std::unique_ptr<Pcm> Pcm::TryOpen(const std::string& name, snd_pcm_stream_t stre
 }
 
 std::unique_ptr<Pcm> Pcm::Open(const std::string& name, snd_pcm_stream_t stream,
-                               const PcmConfig& config, PcmOpenError* error) {
+                               const PcmConfig& config, PcmOpenError* error, bool defer_transient) {
     PcmOpenError ignored;
     PcmOpenError* result = error != nullptr ? error : &ignored;
     if (auto pcm = TryOpen(name, stream, config, false /*is_plug*/, result); pcm != nullptr) {
@@ -317,7 +328,9 @@ std::unique_ptr<Pcm> Pcm::Open(const std::string& name, snd_pcm_stream_t stream,
     }
     // The plug PCM would open the same unavailable device and may incur
     // a second hardware timeout in the same transfer.
-    if (stream == SND_PCM_STREAM_PLAYBACK && result->IsTransient()) return nullptr;
+    if ((stream == SND_PCM_STREAM_PLAYBACK || defer_transient) && result->IsTransient()) {
+        return nullptr;
+    }
     // The device did not accept the configuration as it is. Retry through the
     // plug layer, which converts the sample format, the channel count and the
     // sample rate to something the hardware does accept.
@@ -342,7 +355,20 @@ std::unique_ptr<Pcm> Pcm::OpenStrict(const std::string& name, snd_pcm_stream_t s
     return pcm;
 }
 
-int Pcm::Recover(int err) {
+int Pcm::CheckDevice(const PcmIdentity& expected, const std::string& card_id) const {
+    // A plug fallback forwards snd_pcm_info to the slave. Recheck the card
+    // ID in case it changed while the PCM was opening.
+    PcmInfoPtr info = AllocPcmInfo();
+    if (!info) return -ENOMEM;
+    if (const int err = snd_pcm_info(handle_.get(), info.get()); err < 0) return err;
+    if (snd_pcm_info_get_card(info.get()) != expected.card ||
+        static_cast<int>(snd_pcm_info_get_device(info.get())) != expected.device) {
+        return -ESTALE;
+    }
+    return expected.CheckCard(card_id);
+}
+
+int Pcm::Recover(int err, bool defer_resume) {
     if (err == -EINTR) return 0;
     if (err == -EPIPE) {
         ++xruns_;
@@ -355,6 +381,7 @@ int Pcm::Recover(int err) {
         for (int attempt = 0; attempt < 100; ++attempt) {
             resume_err = snd_pcm_resume(handle_.get());
             if (resume_err != -EAGAIN) break;
+            if (defer_resume) return -ESTRPIPE;
             usleep(kSuspendRetryDelayUs);
         }
         if (resume_err == 0) return 0;
@@ -394,7 +421,7 @@ snd_pcm_sframes_t Pcm::Write(const void* buffer, snd_pcm_uframes_t frames) {
     return static_cast<snd_pcm_sframes_t>(frames);
 }
 
-snd_pcm_sframes_t Pcm::Read(void* buffer, snd_pcm_uframes_t frames) {
+snd_pcm_sframes_t Pcm::Read(void* buffer, snd_pcm_uframes_t frames, bool defer_resume) {
     uint8_t* data = static_cast<uint8_t*>(buffer);
     const size_t frame_bytes = snd_pcm_frames_to_bytes(handle_.get(), 1);
     snd_pcm_uframes_t remaining = frames;
@@ -413,7 +440,7 @@ snd_pcm_sframes_t Pcm::Read(void* buffer, snd_pcm_uframes_t frames) {
             LOG(ERROR) << name_ << ": giving up after " << attempts << " failed reads";
             return read;
         }
-        if (const int err = Recover(static_cast<int>(read)); err < 0) return err;
+        if (const int err = Recover(static_cast<int>(read), defer_resume); err < 0) return err;
     }
     return static_cast<snd_pcm_sframes_t>(frames);
 }

@@ -414,6 +414,8 @@ void DeviceInventory::CollectFromUcm(const alsa::CardInfo& card, ucm::UcmManager
             endpoint.card_id = card.id;
             endpoint.pcm_name = pcm;
             endpoint.ucm_device = device.name;
+            endpoint.is_fixed_mic = endpoint.role == DeviceRole::kMic && !card.IsUsb() &&
+                                    device.jack_control.empty();
             endpoint.is_hdmi_head = endpoint.role == DeviceRole::kHdmi;
             if (endpoint.is_hdmi_head) endpoint.jack_control = device.jack_control;
             endpoint.priority = playback ? device.playback_priority : device.capture_priority;

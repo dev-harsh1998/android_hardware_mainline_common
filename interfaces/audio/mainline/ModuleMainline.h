@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -21,6 +20,7 @@
 #include "routing/DeviceInventory.h"
 #include "routing/PcmArbiter.h"
 #include "routing/RoutingController.h"
+#include "stream/MicMute.h"
 #include "stream/StreamMainline.h"
 
 namespace aidl::android::hardware::audio::core::mainline {
@@ -144,7 +144,7 @@ class ModuleMainline final : public Module {
     const std::shared_ptr<routing::DeviceInventory> inventory_;
     const std::shared_ptr<routing::RoutingController> routing_;
     const std::shared_ptr<routing::PcmArbiter> pcm_arbiter_;
-    const std::shared_ptr<std::atomic<bool>> mic_muted_;
+    const std::shared_ptr<MicMute> mic_mute_;
     const std::shared_ptr<dsp::OutputConfigs> output_configs_;
     const int32_t fast_output_port_id_;
     // What was learned about the HDMI heads at run time (high bit rate

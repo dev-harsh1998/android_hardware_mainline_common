@@ -25,6 +25,7 @@
 #include "routing/PcmArbiter.h"
 #include "routing/RoutingController.h"
 #include "stream/FastPeriods.h"
+#include "stream/MicMute.h"
 #include "stream/NullDevice.h"
 
 namespace aidl::android::hardware::audio::core::mainline {
@@ -35,8 +36,8 @@ struct StreamDeps {
     std::shared_ptr<routing::RoutingController> routing;
     // Shared by all output streams of the module, see routing/PcmArbiter.h.
     std::shared_ptr<routing::PcmArbiter> pcm_arbiter;
-    // Shared with the module: when set, captured audio is replaced by silence.
-    std::shared_ptr<std::atomic<bool>> mic_muted;
+    // Shared by all input streams, including across PCM reopens.
+    std::shared_ptr<MicMute> mic_mute;
     // Access to the channel status / ELD of HDMI heads, for passthrough.
     passthrough::HdmiControlFactory make_hdmi_control;
     // Per endpoint output processing (speaker layout, levels, ...).
@@ -61,7 +62,7 @@ struct StreamDeps {
 // endpoint.
 //
 // When the connected endpoint is the "null" placeholder (no sound card in the
-// system) a NullDevice discards / zero-fills while keeping real-time pacing.
+// system) a NullDevice discards / supplies silence while keeping real-time pacing.
 //
 // Output streams open exclusive PCM devices through the PcmArbiter. A direct
 // stream takes a device over from a mixed one; the mixed stream then plays
@@ -133,6 +134,8 @@ class StreamMainline : public StreamCommonImpl {
     // plays into the null device.
     bool OnNullPath() const;
     bool InputDisconnected() const;
+    // Retires the failed capture PCM. False means the error is terminal.
+    bool RetryInput(const char* operation, int error);
     ::android::status_t TransferOutput(void* buffer, size_t frame_count, int32_t* latency_ms);
     ::android::status_t TransferInput(void* buffer, size_t frame_count, int32_t* latency_ms);
     ::android::status_t TransferDisconnectedInput(void* buffer, size_t frame_count,
@@ -202,6 +205,15 @@ class StreamMainline : public StreamCommonImpl {
     // After USB removal the ALSA card index can be reused. Only a new route
     // may authorize another open, even across standby.
     std::optional<::android::base::boot_clock::time_point> usb_input_deadline_;
+    // Tied to active_endpoints_. Opening or starting alone does not prove the
+    // microphone can deliver samples; keep the budget until a read succeeds.
+    struct InputRetry {
+        unsigned int attempts = 0;
+        std::chrono::steady_clock::time_point retry_at{};
+        bool draining = false;
+        bool logged = false;
+    } input_retry_;
+    std::chrono::steady_clock::time_point next_input_log_{};
     // OutputConfigs::version() the open processors follow.
     uint64_t output_configs_version_ = 0;
 };

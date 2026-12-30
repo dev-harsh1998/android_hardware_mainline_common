@@ -94,6 +94,7 @@ routing/                   Android side model.
                            direct streams pre-empt mixed ones.
 stream/
   StreamMainline.*         DriverInterface on top of alsa::Pcm, in/out stream classes.
+  MicMute.h                Mic mute generation shared by the module and capture workers.
   NullDevice.*             Paced discard / silence when there is no hardware.
 passthrough/               HDMI compressed audio passthrough (IEC 61937).
   Format.*                 EncodedFormat, IEC 61937 transport per format (rate,
@@ -273,6 +274,12 @@ We link `libaudioserviceexampleimpl` statically and derive from:
 * A USB input read returning `-ENODEV` starts a two-second silence
   interval. Standby must not authorize reopening that ALSA card number;
   only a fresh route can do that.
+* `Endpoint::CanRetryCapture()` relies on the UCM mic classification
+  before role promotion. USB cards, headset and bus paths can also end
+  up as the attached default mic. Keep the capture retry count across
+  `ClosePcms()` and reopen until a full, nonempty read succeeds. Cancel it
+  on a route change or standby, including the final burst in DRAINING
+  which reaches STANDBY without a `standby()` call.
 * Mix port profiles are the *intersection* (formats, rates, channel count
   range) of the endpoints they are routed to (`IntersectCapabilities`),
   clamped to a channel window per mix port. The augmentation above is what normally keeps the
@@ -354,8 +361,13 @@ We link `libaudioserviceexampleimpl` statically and derive from:
   jack the kernel switches the one "Mic" device between the internal and the
   jack mic, while Android reports a headset.
 * Master volume / mute are unsupported on purpose (framework does it
-  digitally); mic mute is done by zeroing captured data. The exception is a
-  cellular call: the hostless voice path carries no data through the HAL, so
+  digitally). For mic mute, take a `MicMute` snapshot before the PCM read
+  and check it after the latency query. Silence the whole burst if muted
+  at the start or if the generation changed, even after an unmute.
+  `NullDevice::Silence()` uses `0x80` for unsigned 8-bit PCM and zero for
+  the other supported formats. Keep unpatched unsigned reads on the driver
+  path because the example worker fills disconnected reads with zeros.
+  The hostless cellular voice path carries no data through the HAL, so
   `VoiceSession` applies the call volume to the RX device's UCM playback
   elements and mutes the TX device's capture switches in hardware instead.
   Playback shares those controls, so it writes back the old volumes and

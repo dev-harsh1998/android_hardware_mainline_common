@@ -324,8 +324,26 @@ even if the framework has already removed its route. The next start uses the
 current route and continues the stream's frame count.
 
 A route notification wakes the reader even if no more audio commands
-arrive. If the reader sees a route change when a blocking read returns,
-it replaces that burst with silence to discard the old microphone's samples.
+arrive. The reader replaces a burst with silence if the route changes
+or the microphone is muted at any point from the start of the read
+through the latency query. This includes a mute followed by an unmute
+within one burst. Silence is `0x80` for unsigned 8-bit PCM and zero for
+all other supported capture formats.
+
+After a transient ALSA failure during open, prepare, start or read,
+the reader can reopen a built-in microphone while keeping its route.
+It retries only a non-USB UCM mic without a jack and with a hardware PCM
+identified on the same card at discovery. The reader checks the card ID
+before reopening and verifies the card and PCM again before starting.
+If ALSA reports that resume is pending, the reader retries between
+bursts so it can process a pending route change or close.
+
+During recovery the reader discards partial reads and returns paced silence
+with unknown position and latency. Subsequent starts or bursts allow up to
+six retries, with delays doubling from 20 to 640 ms. A full, nonempty read
+resets the retry count. Standby, flush, close and route changes cancel the
+retry. A permanent error or an exhausted retry count lets the AIDL stream
+enter `ERROR`, where the client must close it.
 
 USB removal can reach ALSA before Android removes the audio patch. If a
 USB microphone read returns `-ENODEV`, the reader closes the PCM and

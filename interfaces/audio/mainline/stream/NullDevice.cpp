@@ -18,6 +18,10 @@
 
 namespace aidl::android::hardware::audio::core::mainline {
 
+void NullDevice::Silence(void* buffer, size_t bytes) const {
+    if (buffer != nullptr) std::memset(buffer, silence_byte_, bytes);
+}
+
 void NullDevice::Start() {
     start_time_ns_ = ::android::uptimeNanos();
     frames_since_start_ = 0;
@@ -34,9 +38,7 @@ void NullDevice::Transfer(void* buffer, size_t frames, size_t frame_size_bytes, 
     if (ahead_us > 0) {
         usleep(static_cast<useconds_t>(std::min(ahead_us, burst_us)));
     }
-    if (is_input && buffer != nullptr) {
-        std::memset(buffer, 0, frames * frame_size_bytes);
-    }
+    if (is_input) Silence(buffer, frames * frame_size_bytes);
 }
 
 int32_t NullDevice::LatencyMs(size_t frames) const {

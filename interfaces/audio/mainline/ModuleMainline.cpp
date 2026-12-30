@@ -119,7 +119,7 @@ ModuleMainline::ModuleMainline(std::unique_ptr<Configuration>&& config,
       inventory_(std::move(inventory)),
       routing_(std::make_shared<routing::RoutingController>(inventory_)),
       pcm_arbiter_(std::make_shared<routing::PcmArbiter>()),
-      mic_muted_(std::make_shared<std::atomic<bool>>(false)),
+      mic_mute_(std::make_shared<MicMute>()),
       output_configs_(std::make_shared<dsp::OutputConfigs>()),
       fast_output_port_id_(FindFastOutputPort()),
       head_states_(std::make_shared<passthrough::HeadStates>()),
@@ -152,7 +152,7 @@ StreamDeps ModuleMainline::MakeStreamDeps() const {
     return StreamDeps{.inventory = inventory_,
                       .routing = routing_,
                       .pcm_arbiter = pcm_arbiter_,
-                      .mic_muted = mic_muted_,
+                      .mic_mute = mic_mute_,
                       .make_hdmi_control = hdmi_control_factory_,
                       .output_configs = output_configs_,
                       .fast_periods = fast_periods_};
@@ -469,7 +469,7 @@ ndk::ScopedAStatus ModuleMainline::setMasterVolume(float /*in_volume*/) {
 }
 
 ndk::ScopedAStatus ModuleMainline::getMicMute(bool* _aidl_return) {
-    *_aidl_return = mic_muted_->load(std::memory_order_relaxed);
+    *_aidl_return = mic_mute_->IsMuted();
     LOG(DEBUG) << __func__ << ": " << *_aidl_return;
     return ndk::ScopedAStatus::ok();
 }
@@ -477,7 +477,7 @@ ndk::ScopedAStatus ModuleMainline::getMicMute(bool* _aidl_return) {
 ndk::ScopedAStatus ModuleMainline::setMicMute(bool in_mute) {
     // Applied by the input streams: captured data is replaced by silence.
     LOG(INFO) << __func__ << ": " << in_mute;
-    mic_muted_->store(in_mute, std::memory_order_relaxed);
+    mic_mute_->Set(in_mute);
     if (voice_session_) {
         voice_session_->SetMicMute(in_mute);
     }

@@ -43,6 +43,8 @@ struct PcmIdentity {
     bool exclusive = false;
 
     bool IsKnown() const { return card >= 0 && device >= 0; }
+    // Check that the card number still belongs to the card probed at discovery.
+    int CheckCard(const std::string& card_id) const;
     bool operator==(const PcmIdentity&) const = default;
     auto operator<=>(const PcmIdentity&) const = default;
     std::string ToString() const;
@@ -57,6 +59,8 @@ struct PcmPosition {
     int64_t time_ns = 0;
 };
 
+bool IsTransientPcmError(int error);
+
 // Why an open failed: the step that failed and its negative errno.
 struct PcmOpenError {
     enum class Step {
@@ -69,7 +73,7 @@ struct PcmOpenError {
     Step step = Step::kNone;
     int error = 0;
 
-    bool IsTransient() const;
+    bool IsTransient() const { return IsTransientPcmError(error); }
     // e.g. "hw_params: Invalid argument (-22)"
     std::string ToString() const;
 };
@@ -83,9 +87,11 @@ class Pcm {
     // Opens `name` (e.g. "hw:0,0") and configures it. When the hardware does
     // not accept the exact configuration, the name is retried through the
     // alsa-lib "plug" layer which performs rate / format / channel conversion.
-    // On failure, `error` describes the last attempt.
+    // On failure, `error` describes the last attempt. A capture stream that
+    // can retry later may skip the plug fallback for transient failures.
     static std::unique_ptr<Pcm> Open(const std::string& name, snd_pcm_stream_t stream,
-                                     const PcmConfig& config, PcmOpenError* error = nullptr);
+                                     const PcmConfig& config, PcmOpenError* error = nullptr,
+                                     bool defer_transient = false);
     // Opens `name` with exactly the format, channel count and rate of
     // `config`, without the plug fallback, for data that has to reach the
     // hardware unchanged (IEC 61937). On failure `error` (if not null) gets
@@ -104,13 +110,17 @@ class Pcm {
     const PcmConfig& config() const { return config_; }
     bool is_plug() const { return is_plug_; }
     bool can_pause() const { return can_pause_; }
+    // Verify a reopened handle before starting capture. Returns 0 or a negative errno.
+    int CheckDevice(const PcmIdentity& expected, const std::string& card_id) const;
 
     // Playback: writes `frames` interleaved frames, blocking until done.
     // Capture: reads `frames` interleaved frames, blocking until done.
     // Underruns / overruns are recovered transparently and counted. Returns the
     // number of frames transferred or a negative errno.
     snd_pcm_sframes_t Write(const void* buffer, snd_pcm_uframes_t frames);
-    snd_pcm_sframes_t Read(void* buffer, snd_pcm_uframes_t frames);
+    // When the worker can reopen the device, let it handle a pending
+    // resume between bursts instead of sleeping in this read.
+    snd_pcm_sframes_t Read(void* buffer, snd_pcm_uframes_t frames, bool defer_resume = false);
 
     // State control. All return 0 or a negative errno.
     int Prepare();
@@ -134,7 +144,7 @@ class Pcm {
                                         PcmOpenError* error = nullptr);
     // Attempts to recover from an error returned by a transfer. Returns 0 when
     // the transfer may be retried.
-    int Recover(int err);
+    int Recover(int err, bool defer_resume = false);
 
     PcmHandle handle_;
     const std::string name_;

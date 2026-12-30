@@ -24,7 +24,7 @@ namespace aidl::android::hardware::audio::core::mainline::routing {
 struct Endpoint {
     enum class Backend {
         kAlsa,  // A real PCM device.
-        kNull,  // Placeholder used when no hardware exists: discards / zeroes.
+        kNull,  // Placeholder used when no hardware exists: discards / supplies silence.
     };
 
     // --- Android side ---
@@ -45,12 +45,20 @@ struct Endpoint {
     std::string ucm_device;           // UCM device to enable, empty without UCM.
     std::string jack_control;         // HDMI jack kcontrol, if known.
     bool is_hdmi_head = false;        // Also true for demoted HDMI bus outputs.
+    bool is_fixed_mic = false;        // Non-USB UCM mic without a jack, before role promotion.
     int priority = 0;                 // UCM priority, higher wins.
     unsigned int fixed_channels = 0;  // UCM Playback/CaptureChannels, 0 = any.
     alsa::HwCapabilities caps;
 
     bool IsAttached() const { return !IsExternalRole(role); }
     bool IsNull() const { return backend == Backend::kNull; }
+    // Reopening requires an unambiguous hardware path on the same card.
+    // A headset or line input can also have been promoted to kMic.
+    bool CanRetryCapture() const {
+        return is_fixed_mic && is_input && role == DeviceRole::kMic && !IsNull() &&
+               device.type.connection.empty() && !card_id.empty() && pcm_identity.IsKnown() &&
+               pcm_identity.card == card;
+    }
     // Names the ALSA path across restarts and card renumbering, for
     // per-path state the control interface keeps:
     // "<card id>/<UCM device or PCM device number>/<in|out>", "null/<in|out>"

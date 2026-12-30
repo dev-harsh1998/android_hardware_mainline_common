@@ -15,8 +15,12 @@ namespace aidl::android::hardware::audio::core::mainline {
 // framework sees a device that behaves like real hardware.
 class NullDevice {
   public:
-    explicit NullDevice(int sample_rate) : sample_rate_(sample_rate) {}
+    NullDevice(int sample_rate, uint8_t silence_byte)
+        : sample_rate_(sample_rate), silence_byte_(silence_byte) {}
 
+    uint8_t silence_byte() const { return silence_byte_; }
+    // Replace a burst already read from hardware without pacing it again.
+    void Silence(void* buffer, size_t bytes) const;
     // Resets the pacing clock. Call whenever the stream (re)starts.
     void Start();
     // Blocks for the duration of `frames` (minus the time already elapsed) and,
@@ -27,6 +31,7 @@ class NullDevice {
 
   private:
     const int sample_rate_;
+    const uint8_t silence_byte_;
     int64_t start_time_ns_ = 0;
     int64_t frames_since_start_ = 0;
 };
